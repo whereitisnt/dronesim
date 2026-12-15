@@ -6,13 +6,36 @@ from fractions import Fraction
 
 import pygame
 
-from dronesim.main import (
-    GRID_COLOR,
-    World,
-    draw_grid,
-    parse_args,
-    positive_integer_check,
-)
+from dronesim.main import GRID_COLOR, World, draw_grid, parse_args
+from dronesim.utils import finite_number_value, number_like, positive_integer_value
+
+
+class NumericValidationTests(unittest.TestCase):
+    def test_numeric_support_is_independent_of_sign_and_finiteness(self):
+        for value in (0, -2, 1.5, Decimal("0.25"), Fraction(1, 2)):
+            with self.subTest(value=value):
+                self.assertIs(number_like(value), True)
+                self.assertIs(finite_number_value(value), True)
+
+        for value in (float("nan"), float("inf"), 10**400):
+            with self.subTest(value=value):
+                self.assertIs(number_like(value), True)
+                self.assertIs(finite_number_value(value), False)
+        self.assertIs(positive_integer_value(10**400), True)
+
+    def test_only_integer_validation_parses_text(self):
+        for value in ("3", b"3", bytearray(b"3")):
+            with self.subTest(value=value):
+                self.assertIs(number_like(value), False)
+                self.assertIs(finite_number_value(value), False)
+                self.assertIs(positive_integer_value(value), True)
+
+    def test_rejects_booleans_and_non_numeric_objects(self):
+        for value in (True, False, None, [], object(), 3j):
+            with self.subTest(value=value):
+                self.assertIs(number_like(value), False)
+                self.assertIs(finite_number_value(value), False)
+                self.assertIs(positive_integer_value(value), False)
 
 
 class PositiveIntegerCheckTests(unittest.TestCase):
@@ -32,7 +55,7 @@ class PositiveIntegerCheckTests(unittest.TestCase):
 
         for value in valid_values:
             with self.subTest(value=value):
-                self.assertIs(positive_integer_check(value), True)
+                self.assertIs(positive_integer_value(value), True)
 
     def test_returns_false_for_invalid_values_without_raising(self):
         invalid_values = (
@@ -62,7 +85,7 @@ class PositiveIntegerCheckTests(unittest.TestCase):
 
         for value in invalid_values:
             with self.subTest(value=value):
-                self.assertIs(positive_integer_check(value), False)
+                self.assertIs(positive_integer_value(value), False)
 
 
 class WorldDimensionTests(unittest.TestCase):
