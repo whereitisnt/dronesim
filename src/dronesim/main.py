@@ -1,8 +1,10 @@
 import argparse
+from math import floor
 
 import pygame
 
 from .utils import positive_integer_value
+from .view import ViewTransform
 
 MOVEMENT_KEYS = {
     pygame.K_LEFT: (-1, 0),
@@ -31,9 +33,16 @@ class World:
         return 0 <= x < self.width and 0 <= y < self.height
 
 
-def cell_rect(x, y, cell_side):
-    # Convert world coordinates to a pixel rectangle.
-    return pygame.Rect(x * cell_side, y * cell_side, cell_side, cell_side)
+def _screen_point(view, x, y):
+    # Round half-pixels in the same direction so adjacent cells stay aligned.
+    px, py = view.world_to_screen((x, y))
+    return floor(px + 0.5), floor(py + 0.5)
+
+
+def cell_rect(x, y, view):
+    left, top = _screen_point(view, x, y)
+    right, bottom = _screen_point(view, x + 1, y + 1)
+    return pygame.Rect(left, top, right - left, bottom - top)
 
 
 def positive_integer_argument(value):
@@ -48,28 +57,47 @@ def parse_args(argv=None):
     parser.add_argument("--width", type=positive_integer_argument, default=10)
     parser.add_argument("--height", type=positive_integer_argument, default=10)
     parser.add_argument("--cell-side", type=positive_integer_argument, default=32)
+    parser.add_argument(
+        "--viewport-width",
+        type=positive_integer_argument,
+        help="Window width in pixels (default: grid width in pixels)",
+    )
+    parser.add_argument(
+        "--viewport-height",
+        type=positive_integer_argument,
+        help="Window height in pixels (default: grid height in pixels)",
+    )
     return parser.parse_args(argv)
 
 
-def draw_grid(screen, world, cell_side):
-    for x in range(world.width + 1):
-        px = x * cell_side
-        pygame.draw.line(screen, GRID_COLOR, (px, 0), (px, world.height * cell_side))
+def draw_grid(screen, view):
+    width, height = view.world_size
+    left, top = _screen_point(view, 0, 0)
+    right, bottom = _screen_point(view, width, height)
+    # Pygame includes both line endpoints. Keep the border inside the grid.
+    pygame.draw.rect(screen, GRID_COLOR, (left, top, right - left, bottom - top), 1)
+    for x in range(1, width):
+        px, _ = _screen_point(view, x, 0)
+        pygame.draw.line(screen, GRID_COLOR, (px, top), (px, bottom - 1))
 
-    for y in range(world.height + 1):
-        py = y * cell_side
-        pygame.draw.line(screen, GRID_COLOR, (0, py), (world.width * cell_side, py))
+    for y in range(1, height):
+        _, py = _screen_point(view, 0, y)
+        pygame.draw.line(screen, GRID_COLOR, (left, py), (right - 1, py))
 
 
 def main():
     args = parse_args()
     world = World(height=args.height, width=args.width)
-    cell_side = args.cell_side
+    viewport_width = args.viewport_width or world.width * args.cell_side
+    viewport_height = args.viewport_height or world.height * args.cell_side
 
     pygame.display.init()
 
     screen = pygame.display.set_mode(
-        (world.width * cell_side, world.height * cell_side)
+        (viewport_width, viewport_height), pygame.RESIZABLE
+    )
+    view = ViewTransform(
+        world.width, world.height, *screen.get_size(), scale=args.cell_side
     )
     pygame.display.set_caption("DroneSim")
 
@@ -81,6 +109,12 @@ def main():
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     return
+
+                if event.type in (pygame.WINDOWSIZECHANGED, pygame.VIDEORESIZE):
+                    width, height = screen.get_size()
+                    if width > 0 and height > 0:
+                        view.resize(width, height)
+                    continue
 
                 if event.type != pygame.KEYDOWN:
                     continue
@@ -100,11 +134,11 @@ def main():
 
             screen.fill(BACKGROUND_COLOR)
 
-            draw_grid(screen, world, cell_side)
+            draw_grid(screen, view)
 
             # Highlight cursor cell
             x, y = cursor
-            rect = cell_rect(x, y, cell_side)
+            rect = cell_rect(x, y, view)
 
             pygame.draw.rect(screen, CURSOR_COLOR, rect)
             pygame.draw.rect(screen, CURSOR_BORDER_COLOR, rect, 2)

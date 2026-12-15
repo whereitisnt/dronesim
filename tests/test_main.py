@@ -6,8 +6,16 @@ from fractions import Fraction
 
 import pygame
 
-from dronesim.main import GRID_COLOR, World, draw_grid, parse_args
+from dronesim.main import (
+    BACKGROUND_COLOR,
+    GRID_COLOR,
+    World,
+    cell_rect,
+    draw_grid,
+    parse_args,
+)
 from dronesim.utils import finite_number_value, number_like, positive_integer_value
+from dronesim.view import ViewTransform
 
 
 class NumericValidationTests(unittest.TestCase):
@@ -108,8 +116,20 @@ class WorldDimensionTests(unittest.TestCase):
 
         self.assertEqual((args.width, args.height), (13, 10))
 
+    def test_viewport_options_do_not_change_world_dimensions_or_scale(self):
+        args = parse_args(["--viewport-width", "800", "--viewport-height", "120"])
+
+        self.assertEqual((args.viewport_width, args.viewport_height), (800, 120))
+        self.assertEqual((args.width, args.height, args.cell_side), (10, 10, 32))
+
     def test_cli_rejects_non_positive_or_non_integer_dimensions(self):
-        for option in ("--width", "--height", "--cell-side"):
+        for option in (
+            "--width",
+            "--height",
+            "--cell-side",
+            "--viewport-width",
+            "--viewport-height",
+        ):
             for value in ("0", "-1", "1.5", "3.0", "bad", "nan", "inf", ""):
                 with (
                     self.subTest(option=option, value=value),
@@ -148,7 +168,38 @@ class GridRenderingTests(unittest.TestCase):
         world = World(height=7, width=13)
         surface = pygame.Surface((world.width * cell_side, world.height * cell_side))
 
-        draw_grid(surface, world, cell_side)
+        view = ViewTransform(world.width, world.height, *surface.get_size(), cell_side)
+        draw_grid(surface, view)
 
         pixel_x = world.height * cell_side + 10
         self.assertEqual(surface.get_at((pixel_x, cell_side)), GRID_COLOR)
+
+    def test_grid_and_cursor_share_centered_boundaries_after_resize(self):
+        view = ViewTransform(4, 2, 20, 10, scale=5)
+        cursor = (1, 1)
+        self.assertEqual(cell_rect(*cursor, view), pygame.Rect(5, 5, 5, 5))
+
+        surface = pygame.Surface((31, 19))
+        surface.fill(BACKGROUND_COLOR)
+        view.resize(*surface.get_size())
+        draw_grid(surface, view)
+        rect = cell_rect(*cursor, view)
+
+        self.assertEqual(rect, pygame.Rect(11, 10, 5, 5))
+        self.assertEqual(surface.get_at(rect.midleft), GRID_COLOR)
+        self.assertEqual(surface.get_at(rect.midtop), GRID_COLOR)
+        for point in ((5, 10), (26, 10), (11, 4), (11, 15)):
+            with self.subTest(point=point):
+                self.assertEqual(surface.get_at(point), BACKGROUND_COLOR)
+
+    def test_overflow_is_clipped_without_rescaling_the_grid_or_cursor(self):
+        surface = pygame.Surface((24, 40))
+        surface.fill(BACKGROUND_COLOR)
+        view = ViewTransform(5, 2, *surface.get_size(), scale=10)
+        view.scroll_to(1.5, 0)
+        draw_grid(surface, view)
+
+        self.assertEqual(cell_rect(2, 1, view), pygame.Rect(5, 20, 10, 10))
+        self.assertEqual(surface.get_at((5, 25)), GRID_COLOR)
+        self.assertEqual(surface.get_at((23, 20)), GRID_COLOR)
+        self.assertEqual(surface.get_at((5, 5)), BACKGROUND_COLOR)
