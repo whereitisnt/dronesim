@@ -1,58 +1,80 @@
 # Architecture
 
-## Purpose
+Dronesim is a Python grid viewer built with Pygame. The
+[`dronesim` command](../pyproject.toml) calls [`main()`](../src/dronesim/main.py#L88)
+through the [package entry point](../src/dronesim/__init__.py).
 
-Dronesim is a Python simulation project. Its current application is a small,
-interactive grid-world prototype built with Pygame.
+## World and cursor
 
-## World state and coordinates
+[`World`](../src/dronesim/main.py#L23) stores only the grid width and height
+as positive integer cell counts. Its constructor validates both inputs, raises
+`ValueError` for invalid dimensions, and converts accepted values to integers.
+[`World.contains()`](../src/dronesim/main.py#L31) checks the half-open bounds
+`0 <= x < width` and `0 <= y < height` without checking coordinate types.
 
-[`World`](../src/dronesim/main.py#L19) stores `height` and `width` as positive
-integer cell counts. Its constructor uses
-[`positive_integer_check()`](../src/dronesim/main.py#L37) to validate both
-dimensions, raises `ValueError` for invalid values, and converts accepted
-values to integers before storing them. Positive whole-valued numbers such as
-`3.0` and integer text such as `"3"` are accepted. Fractional values such as
-`1.5`, booleans, nonpositive values, and failed conversions are rejected.
+The [application loop](../src/dronesim/main.py#L105) stores the cursor separately.
+It starts at the top-left cell `(0, 0)`. Each arrow-key press proposes a
+one-cell move, with x increasing right and y increasing down. The cursor moves
+only if the candidate cell is inside the world. The viewport does not constrain
+movement, so the cursor can move off screen.
 
-[`World.contains()`](../src/dronesim/main.py#L27) checks `(x, y)` positions
-against half-open bounds: `0 <= x < width` and `0 <= y < height`. It performs
-bounds comparisons without validating coordinate types.
+## Configuration and validation
 
-The grid uses a top-left origin, with x increasing right and y increasing down.
-The cursor is stored separately from `World` in the application loop. It starts
-at `(0, 0)` and moves by integer cell offsets from the arrow keys. A candidate
-position replaces the cursor only when `World.contains()` returns true.
+[`parse_args()`](../src/dronesim/main.py#L55) accepts five positive-integer
+options. [`main()`](../src/dronesim/main.py#L88) resolves each omitted viewport
+dimension independently before creating the resizable window.
 
-## Viewer configuration and rendering
+| Option | Unit | Default |
+| --- | --- | --- |
+| `--width` | columns | 10 |
+| `--height` | rows | 10 |
+| `--cell-side` | pixels per cell | 32 |
+| `--viewport-width` | pixels | width × cell side |
+| `--viewport-height` | pixels | height × cell side |
 
-[`parse_args()`](../src/dronesim/main.py#L64) accepts independent `--width` and
-`--height` options, each defaulting to 10 cells, and `--cell-side`, defaulting to
-32 pixels. All three options use
-[`positive_integer_argument()`](../src/dronesim/main.py#L57), which calls the
-shared boolean validator, raises `argparse.ArgumentTypeError` for invalid
-input, and returns an integer for accepted input. The validator returns a
-boolean without raising the caller's exceptions. It accepts integer text after
-successful positive conversion and checks numeric equality with the converted
-integer to reject truncation. Text such as `"1.5"` or `"3.0"` fails integer
-conversion and returns `False`.
+[`positive_integer_argument()`](../src/dronesim/main.py#L48) returns an integer
+or raises `argparse.ArgumentTypeError`. It shares
+[`positive_integer_value()`](../src/dronesim/utils.py#L23) with the world and
+view dimension checks. The validator accepts integer text such as `"3"` and
+whole-valued numbers such as `3.0`, but rejects `"3.0"`, fractions, booleans,
+and nonpositive values. [`number_like()`](../src/dronesim/utils.py#L5) checks
+numeric conversion support; [`finite_number_value()`](../src/dronesim/utils.py#L12)
+checks whether a number fits in a finite float.
 
-[`main()`](../src/dronesim/main.py#L82) creates the Pygame window with pixel
-dimensions `(width * cell_side, height * cell_side)`.
-[`draw_grid()`](../src/dronesim/main.py#L72) multiplies cell indices by the
-pixel cell size to draw horizontal and vertical grid lines.
-[`cell_rect()`](../src/dronesim/main.py#L32) performs the same multiplication
-to produce the cursor's pixel rectangle.
+## View transform
 
-Each frame fills the background, draws the grid, fills and outlines the cursor
-cell, and updates the display. The loop calls
-[`clock.tick_busy_loop(60)`](../src/dronesim/main.py#L131) to target 60 FPS
-using busy-loop timing. Its elapsed-time return value is not used to update
-world or cursor state; cursor movement is driven by keyboard events. A window
-close event exits the loop, and the cleanup calls `pygame.quit()`.
+The viewer creates a [`ViewTransform`](../src/dronesim/view.py#L33) from the
+grid dimensions, the actual display surface size, and a single fixed scale in
+pixels per cell. The transform exposes read-only properties and stores no
+reference to the world or cursor.
 
-## Package entry point
+[`resize()`](../src/dronesim/view.py#L76) recalculates margins and scroll
+limits independently for each axis. If the grid fits, it is centered and the
+offset is zero. Otherwise the margin is zero and the maximum offset in cells
+is the grid extent minus the viewport extent divided by the scale.
+[`scroll_to()`](../src/dronesim/view.py#L87) clamps fractional offsets to the
+available range. Resizing retains existing offsets within those limits.
 
-[`pyproject.toml`](../pyproject.toml) registers the `dronesim` command as
-`dronesim:main`. [`__init__.py`](../src/dronesim/__init__.py) re-exports the
-function defined in [`main.py`](../src/dronesim/main.py#L82).
+[`world_to_screen()`](../src/dronesim/view.py#L95) subtracts the scroll offset
+in cells, multiplies by the scale, and adds the margin in pixels.
+[`screen_to_world()`](../src/dronesim/view.py#L102) reverses that calculation
+without snapping or clamping. Points in empty margins map outside the grid.
+
+## Rendering and resizing
+
+On [window size changes](../src/dronesim/main.py#L113), the viewer passes the
+display surface's new size to the transform if both dimensions are positive.
+The scale, world dimensions, and cursor cell stay fixed. The viewer starts
+with zero scroll offsets and has no input binding for scrolling. Pygame clips
+overflowing content to the display surface.
+
+[`draw_grid()`](../src/dronesim/main.py#L73) and
+[`cell_rect()`](../src/dronesim/main.py#L42) use the same
+[`_screen_point()`](../src/dronesim/main.py#L36) conversion. It rounds each
+transformed boundary with `floor(pixel + 0.5)`. The grid border stays inside
+the grid, and the cursor rectangle uses two opposite cell corners.
+
+Each frame clears the background, draws the grid and cursor, and updates the
+display. [`clock.tick_busy_loop(60)`](../src/dronesim/main.py#L147) targets
+60 FPS. Elapsed frame time does not drive movement. Closing the window exits
+the loop and calls `pygame.quit()`.

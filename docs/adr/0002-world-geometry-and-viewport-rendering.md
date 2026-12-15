@@ -2,15 +2,19 @@
 
 ## Status
 
-Approved design direction; not yet implemented. This record is presented for
-documentation review and does not authorize implementation.
+Approved design direction; partially implemented. The viewer uses a fixed-scale
+transform for grid and cursor rendering and handles window resizing. The
+transform supports bounded offsets, but the viewer has no scrolling controls.
+Physical cell size is not implemented. See [Architecture](../architecture.md)
+for the current implementation. This record does not authorize further work.
 
 ## Problem and context
 
-The current grid viewer uses cell counts and a pixel cell size directly to
-size and draw its window. It has no physical cell scale or independent view
-transform. The world needs a physical geometry that stays fixed as the view
-changes, while a viewport can display and navigate a world of any aspect ratio.
+The original viewer sized its window from cell counts and a pixel cell size
+and drew the grid directly in pixels. It had no independent view transform or
+physical cell scale. The world needs a physical geometry that stays fixed as
+the view changes, while a viewport can display and navigate a world of any
+aspect ratio.
 
 ## Requirements and constraints
 
@@ -94,10 +98,10 @@ further developer rationale for approval is recorded.
 - This refines ADR-001's assumption that initial simulation coordinates are
   discrete; it does not select region geometry, spatial indexes, or effect
   calculations. The exact mapping of future phenomena to cells remains open.
-- Initial display scale, viewport defaults, edge activation distance, scrollbar
-  dragging and visibility during a drag, rasterization, and minimum usable
-  viewport size remain implementation decisions. Zoom-related decisions are
-  deferred rather than prerequisites for the current increments.
+- The viewer's display scale, viewport defaults, and pixel rounding are
+  implementation details. Edge activation distance, scrollbar dragging and
+  visibility during a drag, and minimum usable size for the controls remain
+  open. Zoom-related decisions are deferred.
 
 ## Conditions for reconsideration
 
