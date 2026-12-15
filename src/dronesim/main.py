@@ -2,6 +2,8 @@ import argparse
 
 import pygame
 
+from .utils import positive_integer_value
+
 MOVEMENT_KEYS = {
     pygame.K_LEFT: (-1, 0),
     pygame.K_RIGHT: (1, 0),
@@ -18,7 +20,7 @@ CURSOR_BORDER_COLOR = pygame.Color("#B4DCFF")
 
 class World:
     def __init__(self, height, width):
-        if not positive_integer_check(height) or not positive_integer_check(width):
+        if not positive_integer_value(height) or not positive_integer_value(width):
             raise ValueError("Dimensions must be positive integers")
 
         self.height = int(height)
@@ -34,29 +36,9 @@ def cell_rect(x, y, cell_side):
     return pygame.Rect(x * cell_side, y * cell_side, cell_side, cell_side)
 
 
-def positive_integer_check(value):
-    """Return whether a value represents a positive integer without truncation."""
-    if isinstance(value, bool):
-        return False
-
-    try:
-        dimension = int(value)
-        if dimension <= 0:
-            return False
-
-        # Successful conversion validates integer text without comparing it to an int
-        if isinstance(value, (str, bytes, bytearray)):
-            return True
-
-        # Reject values truncated by int like 1.5
-        return bool(value == dimension)
-    except (TypeError, ValueError, OverflowError):
-        return False
-
-
 def positive_integer_argument(value):
-    if not positive_integer_check(value):
-        raise argparse.ArgumentTypeError("must be a positive integer")
+    if not positive_integer_value(value):
+        raise argparse.ArgumentTypeError("Must be a positive integer")
 
     return int(value)
 
