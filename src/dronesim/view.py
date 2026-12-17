@@ -1,12 +1,6 @@
 """Fixed-scale conversion between grid coordinates and viewport-local pixels."""
 
-from .utils import finite_number_value, positive_integer_value
-
-
-def _size(width, height):
-    if not positive_integer_value(width) or not positive_integer_value(height):
-        raise ValueError("Dimensions must be positive integers")
-    return int(width), int(height)
+from .utils import finite_number_value, normalize_dimensions
 
 
 def _finite_number(value):
@@ -45,7 +39,7 @@ class ViewTransform:
     def __init__(
         self, world_width, world_height, viewport_width, viewport_height, scale
     ):
-        self.__world_size = _size(world_width, world_height)
+        self.__world_size = normalize_dimensions(world_width, world_height)
         self.__scale = _finite_number(scale)
         if self.__scale <= 0:
             raise ValueError("Scale must be positive")
@@ -75,11 +69,12 @@ class ViewTransform:
 
     def resize(self, width, height):
         """Change viewport size in pixels, preserving scale and valid offsets."""
-        width, height = _size(width, height)
+        viewport_size = normalize_dimensions(width, height)
+        width, height = viewport_size
         margin_x, max_x = _axis_layout(self.__world_size[0], width, self.__scale)
         margin_y, max_y = _axis_layout(self.__world_size[1], height, self.__scale)
 
-        self.__viewport_size = (width, height)
+        self.__viewport_size = viewport_size
         self.__margin = (margin_x, margin_y)
         self.__max_scroll_offset = (max_x, max_y)
         self.scroll_to(*self.__scroll_offset)

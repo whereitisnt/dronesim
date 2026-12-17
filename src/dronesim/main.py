@@ -3,7 +3,7 @@ from math import floor
 
 import pygame
 
-from .utils import _TEXT_TYPES, positive_integer, positive_integer_value
+from .utils import _TEXT_TYPES, normalize_dimensions, positive_integer
 from .view import ViewTransform
 
 MOVEMENT_KEYS = {
@@ -22,11 +22,7 @@ CURSOR_BORDER_COLOR = pygame.Color("#B4DCFF")
 
 class World:
     def __init__(self, height, width):
-        if not positive_integer_value(height) or not positive_integer_value(width):
-            raise ValueError("Dimensions must be positive integers")
-
-        self.height = int(height)
-        self.width = int(width)
+        self.width, self.height = normalize_dimensions(width, height)
 
     def contains(self, position):
         x, y = position

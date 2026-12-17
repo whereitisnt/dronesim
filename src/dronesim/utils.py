@@ -36,6 +36,12 @@ def positive_integer(value) -> int | None:
         return None
 
 
-def positive_integer_value(value):
-    """Return whether a number is a positive whole value."""
-    return positive_integer(value) is not None
+def normalize_dimensions(width, height) -> tuple[int, int]:
+    """Return positive integer dimensions in (width, height) order."""
+    width = positive_integer(width)
+    height = positive_integer(height)
+
+    if width is not None and height is not None:
+        return width, height
+
+    raise ValueError("Dimensions must be positive integers")

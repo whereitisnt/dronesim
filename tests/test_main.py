@@ -215,6 +215,24 @@ class WorldDimensionTests(unittest.TestCase):
 
                 self.assertEqual(error.exception.code, 2)
 
+    def test_world_converts_each_positional_dimension_once_height_first(self):
+        height, width = CountingFloat(7), CountingFloat(13)
+        world = World(height, width)
+        self.assertEqual((world.width, world.height), (13, 7))
+        self.assertEqual((height.calls, width.calls), (1, 1))
+
+    def test_view_converts_each_dimension_once_on_construction_and_resize(self):
+        dimensions = [CountingFloat(n) for n in (13, 7, 80, 40)]
+        view = ViewTransform(*dimensions, scale=10)
+        self.assertEqual(view.world_size, (13, 7))
+        self.assertEqual(view.viewport_size, (80, 40))
+        self.assertEqual([n.calls for n in dimensions], [1, 1, 1, 1])
+
+        width, height = CountingFloat(90), CountingFloat(50)
+        view.resize(width, height)
+        self.assertEqual(view.viewport_size, (90, 50))
+        self.assertEqual((width.calls, height.calls), (1, 1))
+
     def test_world_normalizes_valid_dimensions_to_integers(self):
         for height, width in ((7, 13), (7.0, 13.0), (Decimal(7), Fraction(26, 2))):
             with self.subTest(height=height, width=width):
