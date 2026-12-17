@@ -1,12 +1,8 @@
 """Fixed-scale conversion between grid coordinates and viewport-local pixels."""
 
-from .utils import finite_number_value, normalize_dimensions
+from math import isfinite
 
-
-def _finite_number(value):
-    if not finite_number_value(value):
-        raise ValueError("Expected a finite number")
-    return float(value)
+from .utils import finite_number, normalize_dimensions
 
 
 def _axis_layout(cells, pixels, scale):
@@ -16,7 +12,7 @@ def _axis_layout(cells, pixels, scale):
         visible = pixels / scale
     except OverflowError as error:
         raise ValueError("View dimensions exceed floating-point range") from error
-    if not finite_number_value(rendered) or not finite_number_value(visible):
+    if not isfinite(rendered) or not isfinite(visible):
         raise ValueError("View dimensions exceed floating-point range")
 
     if rendered <= pixels:
@@ -40,9 +36,12 @@ class ViewTransform:
         self, world_width, world_height, viewport_width, viewport_height, scale
     ):
         self.__world_size = normalize_dimensions(world_width, world_height)
-        self.__scale = _finite_number(scale)
-        if self.__scale <= 0:
+        scale = finite_number(scale)
+        if scale is None:
+            raise ValueError("Expected a finite number")
+        if scale <= 0:
             raise ValueError("Scale must be positive")
+        self.__scale = scale
         self.__scroll_offset = (0.0, 0.0)
         self.resize(viewport_width, viewport_height)
 
@@ -81,10 +80,12 @@ class ViewTransform:
 
     def scroll_to(self, x, y):
         """Set absolute offsets in cells, clamping each axis to its scroll range."""
+        if (x := finite_number(x)) is None or (y := finite_number(y)) is None:
+            raise ValueError("Expected a finite number")
         max_x, max_y = self.__max_scroll_offset
         self.__scroll_offset = (
-            min(max(_finite_number(x), 0.0), max_x),
-            min(max(_finite_number(y), 0.0), max_y),
+            min(max(x, 0.0), max_x),
+            min(max(y, 0.0), max_y),
         )
 
     def world_to_screen(self, position):

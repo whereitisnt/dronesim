@@ -16,7 +16,7 @@ from dronesim.main import (
     parse_args,
     positive_integer_argument,
 )
-from dronesim.utils import finite_number_value, number_like, positive_integer
+from dronesim.utils import finite_number, number_like, positive_integer
 from dronesim.view import ViewTransform
 
 
@@ -30,29 +30,31 @@ class CountingFloat(float):
 
 class NumericValidationTests(unittest.TestCase):
     def test_numeric_support_is_independent_of_sign_and_finiteness(self):
-        for value in (0, -2, 1.5, Decimal("0.25"), Fraction(1, 2)):
+        for value in (0, 0.0, -2, 1.5, Decimal("0.25"), Fraction(1, 2)):
             with self.subTest(value=value):
                 self.assertIs(number_like(value), True)
-                self.assertIs(finite_number_value(value), True)
+                result = finite_number(value)
+                self.assertIs(type(result), float)
+                self.assertEqual(result, value)
 
-        for value in (float("nan"), float("inf"), 10**400):
+        for value in (float("nan"), float("inf"), float("-inf"), 10**400):
             with self.subTest(value=value):
                 self.assertIs(number_like(value), True)
-                self.assertIs(finite_number_value(value), False)
+                self.assertIsNone(finite_number(value))
         self.assertEqual(positive_integer(10**400), 10**400)
 
     def test_numeric_validators_reject_integer_text(self):
         for value in ("3", " +3 ", b"3", bytearray(b"3")):
             with self.subTest(value=value):
                 self.assertIs(number_like(value), False)
-                self.assertIs(finite_number_value(value), False)
+                self.assertIsNone(finite_number(value))
                 self.assertIsNone(positive_integer(value))
 
     def test_rejects_booleans_and_non_numeric_objects(self):
         for value in (True, False, None, [], object(), 3j):
             with self.subTest(value=value):
                 self.assertIs(number_like(value), False)
-                self.assertIs(finite_number_value(value), False)
+                self.assertIsNone(finite_number(value))
                 self.assertIsNone(positive_integer(value))
 
 

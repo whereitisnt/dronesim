@@ -110,6 +110,24 @@ class ViewTransformTests(unittest.TestCase):
         for dimension in (*view.world_size, *view.viewport_size):
             self.assertIs(type(dimension), int)
 
+    def test_converts_scale_and_scroll_offsets_once(self):
+        class FloatInput:
+            def __init__(self, value):
+                self.value = value
+                self.calls = 0
+
+            def __float__(self):
+                self.calls += 1
+                return self.value
+
+        scale = FloatInput(10.0)
+        view = ViewTransform(20, 10, 80, 40, scale=scale)
+        x, y = FloatInput(0.0), FloatInput(4.25)
+        view.scroll_to(x, y)
+        self.assertEqual(view.scale, 10.0)
+        self.assertEqual(view.scroll_offset, (0.0, 4.25))
+        self.assertEqual((scale.calls, x.calls, y.calls), (1, 1, 1))
+
     def test_invalid_dimensions_and_scale_raise_value_error(self):
         text = ("3", b"3", bytearray(b"3"))
         for bad in (0, -1, True, None, math.inf, math.nan, 10**400, *text):
@@ -126,9 +144,11 @@ class ViewTransformTests(unittest.TestCase):
     def test_failed_updates_leave_the_previous_view_intact(self):
         view = ViewTransform(20, 10, 80, 40, scale=10)
         view.scroll_to(3, 4)
-        for bad in (True, None, math.inf, -math.inf, math.nan):
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
-                view.scroll_to(1, bad)
+        for bad in (True, None, math.inf, -math.inf, math.nan, 10**400, "3"):
+            for offsets in ((1, bad), (bad, 1)):
+                with self.subTest(offsets=offsets), self.assertRaises(ValueError):
+                    view.scroll_to(*offsets)
+                self.assertEqual(view.scroll_offset, (3, 4))
         for bad in (0, -1, 1.5, math.nan, 10**400, "3", b"3", bytearray(b"3")):
             for size in ((400, bad), (bad, 200)):
                 with self.subTest(size=size), self.assertRaises(ValueError):

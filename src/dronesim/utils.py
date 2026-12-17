@@ -11,15 +11,19 @@ def number_like(value):
     )
 
 
-def finite_number_value(value):
-    """Return whether a non-boolean number fits in a finite float."""
-    if not number_like(value):
-        return False
-
+def finite_number(value) -> float | None:
+    """Return a finite float or None, without parsing text or accepting booleans."""
+    if type(value) is float:
+        return value if isfinite(value) else None
+    if type(value) is not int and (
+        isinstance(value, _TEXT_TYPES) or not number_like(value)
+    ):
+        return None
     try:
-        return isfinite(value)
-    except TypeError, ValueError, OverflowError:
-        return False
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if isfinite(number) else None
 
 
 def positive_integer(value) -> int | None:
