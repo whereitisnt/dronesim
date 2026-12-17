@@ -16,8 +16,16 @@ from dronesim.main import (
     parse_args,
     positive_integer_argument,
 )
-from dronesim.utils import finite_number_value, number_like, positive_integer_value
+from dronesim.utils import finite_number_value, number_like, positive_integer
 from dronesim.view import ViewTransform
+
+
+class CountingFloat(float):
+    calls = 0
+
+    def __int__(self):
+        self.calls += 1
+        return super().__int__()
 
 
 class NumericValidationTests(unittest.TestCase):
@@ -31,33 +39,29 @@ class NumericValidationTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertIs(number_like(value), True)
                 self.assertIs(finite_number_value(value), False)
-        self.assertIs(positive_integer_value(10**400), True)
+        self.assertEqual(positive_integer(10**400), 10**400)
 
-    def test_only_integer_validation_parses_text(self):
-        for value in ("3", b"3", bytearray(b"3")):
+    def test_numeric_validators_reject_integer_text(self):
+        for value in ("3", " +3 ", b"3", bytearray(b"3")):
             with self.subTest(value=value):
                 self.assertIs(number_like(value), False)
                 self.assertIs(finite_number_value(value), False)
-                self.assertIs(positive_integer_value(value), True)
+                self.assertIsNone(positive_integer(value))
 
     def test_rejects_booleans_and_non_numeric_objects(self):
         for value in (True, False, None, [], object(), 3j):
             with self.subTest(value=value):
                 self.assertIs(number_like(value), False)
                 self.assertIs(finite_number_value(value), False)
-                self.assertIs(positive_integer_value(value), False)
+                self.assertIsNone(positive_integer(value))
 
 
-class PositiveIntegerCheckTests(unittest.TestCase):
-    def test_accepts_positive_whole_values_across_input_types(self):
+class PositiveIntegerTests(unittest.TestCase):
+    def test_normalizes_positive_whole_values_across_input_types(self):
         valid_values = (
             1,
             3,
             3.0,
-            "3",
-            " +3 ",
-            b"3",
-            bytearray(b"3"),
             Decimal(3),
             Fraction(6, 2),
             10**30 + 1,
@@ -65,9 +69,11 @@ class PositiveIntegerCheckTests(unittest.TestCase):
 
         for value in valid_values:
             with self.subTest(value=value):
-                self.assertIs(positive_integer_value(value), True)
+                result = positive_integer(value)
+                self.assertIs(type(result), int)
+                self.assertEqual(result, value)
 
-    def test_returns_false_for_invalid_values_without_raising(self):
+    def test_returns_none_for_invalid_values_without_raising(self):
         invalid_values = (
             0,
             -1,
@@ -95,7 +101,7 @@ class PositiveIntegerCheckTests(unittest.TestCase):
 
         for value in invalid_values:
             with self.subTest(value=value):
-                self.assertIs(positive_integer_value(value), False)
+                self.assertIsNone(positive_integer(value))
 
 
 class PositiveIntegerArgumentTests(unittest.TestCase):
@@ -108,8 +114,20 @@ class PositiveIntegerArgumentTests(unittest.TestCase):
                 return int(str(self))
 
         value = CountingText(" +3 ")
+        self.assertIsNone(positive_integer(value))
+        self.assertEqual(value.calls, 0)
         self.assertEqual(positive_integer_argument(value), 3)
         self.assertEqual(value.calls, 1)
+
+    def test_converts_numeric_arguments_once_without_truncation(self):
+        whole = CountingFloat(3.0)
+        self.assertEqual(positive_integer_argument(whole), 3)
+        self.assertEqual(whole.calls, 1)
+
+        fractional = CountingFloat(1.5)
+        with self.assertRaises(argparse.ArgumentTypeError):
+            positive_integer_argument(fractional)
+        self.assertEqual(fractional.calls, 1)
 
     def test_returns_integers_for_text_and_whole_numbers(self):
         valid = (" +3 ", b"3", bytearray(b"3"), 3, 3.0, Decimal(3), Fraction(6, 2))
@@ -198,7 +216,7 @@ class WorldDimensionTests(unittest.TestCase):
                 self.assertEqual(error.exception.code, 2)
 
     def test_world_normalizes_valid_dimensions_to_integers(self):
-        for height, width in ((7, 13), (7.0, 13.0), ("7", "13")):
+        for height, width in ((7, 13), (7.0, 13.0), (Decimal(7), Fraction(26, 2))):
             with self.subTest(height=height, width=width):
                 world = World(height=height, width=width)
 
@@ -209,12 +227,14 @@ class WorldDimensionTests(unittest.TestCase):
                 self.assertFalse(world.contains((13, 6)))
 
     def test_world_rejects_invalid_dimensions_in_either_axis(self):
-        invalid_values = (0, -1, 1.5, True, "0", "1.5", "bad", None, float("inf"))
+        text = ("7", b"7", bytearray(b"7"), "0", "1.5", "bad")
+        invalid_values = (0, -1, 1.5, True, None, float("inf"), *text)
 
         for value in invalid_values:
             for height, width in ((value, 1), (1, value)):
-                with self.subTest(height=height, width=width), self.assertRaises(
-                    ValueError
+                with (
+                    self.subTest(height=height, width=width),
+                    self.assertRaises(ValueError),
                 ):
                     World(height=height, width=width)
 

@@ -103,8 +103,16 @@ class ViewTransformTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(AttributeError):
                 setattr(view, name, 0)
 
+    def test_whole_numeric_dimensions_are_stored_as_integers(self):
+        view = ViewTransform(20.0, 10.0, 80.0, 40.0, scale=2.5)
+        self.assertEqual(view.world_size, (20, 10))
+        self.assertEqual(view.viewport_size, (80, 40))
+        for dimension in (*view.world_size, *view.viewport_size):
+            self.assertIs(type(dimension), int)
+
     def test_invalid_dimensions_and_scale_raise_value_error(self):
-        for bad in (0, -1, True, None, math.inf, math.nan, 10**400):
+        text = ("3", b"3", bytearray(b"3"))
+        for bad in (0, -1, True, None, math.inf, math.nan, 10**400, *text):
             for index in range(5):
                 args: list[object] = [20, 10, 80, 40, 10]
                 args[index] = bad
@@ -121,9 +129,10 @@ class ViewTransformTests(unittest.TestCase):
         for bad in (True, None, math.inf, -math.inf, math.nan):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 view.scroll_to(1, bad)
-        for bad in (0, -1, 1.5, math.nan, 10**400):
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
-                view.resize(400, bad)
+        for bad in (0, -1, 1.5, math.nan, 10**400, "3", b"3", bytearray(b"3")):
+            for size in ((400, bad), (bad, 200)):
+                with self.subTest(size=size), self.assertRaises(ValueError):
+                    view.resize(*size)
         self.assertEqual(view.viewport_size, (80, 40))
         self.assertEqual(view.scroll_offset, (3, 4))
         self.assertEqual(view.max_scroll_offset, (12, 6))

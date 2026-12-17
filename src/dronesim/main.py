@@ -3,7 +3,7 @@ from math import floor
 
 import pygame
 
-from .utils import positive_integer_value
+from .utils import _TEXT_TYPES, positive_integer, positive_integer_value
 from .view import ViewTransform
 
 MOVEMENT_KEYS = {
@@ -48,17 +48,16 @@ def cell_rect(x, y, view):
 def positive_integer_argument(value):
     """Parse integer text without truncating numeric inputs from direct callers."""
     message = "Must be a positive integer"
-    if isinstance(value, (str, bytes, bytearray)):
+    if isinstance(value, _TEXT_TYPES):
         try:
-            number = int(value)
+            value = int(value)
         except (TypeError, ValueError, OverflowError) as error:
             raise argparse.ArgumentTypeError(message) from error
-        if number > 0:
-            return number
-    elif positive_integer_value(value):
-        return int(value)
 
-    raise argparse.ArgumentTypeError(message)
+    number = positive_integer(value)
+    if number is None:
+        raise argparse.ArgumentTypeError(message)
+    return number
 
 
 def parse_args(argv=None):

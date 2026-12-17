@@ -1,6 +1,8 @@
 from math import isfinite
 from typing import SupportsFloat, SupportsIndex, SupportsInt
 
+_TEXT_TYPES = (str, bytes, bytearray)
+
 
 def number_like(value):
     """Check for numeric conversion support, excluding booleans and text."""
@@ -20,22 +22,20 @@ def finite_number_value(value):
         return False
 
 
-def positive_integer_value(value):
-    """Return whether a value represents a positive integer without truncation."""
-    is_text = isinstance(value, (str, bytes, bytearray))
-    if not is_text and not number_like(value):
-        return False
+def positive_integer(value) -> int | None:
+    """Return a positive integer or None, without parsing text or truncating."""
+    if type(value) is int:
+        return value if value > 0 else None
+    if isinstance(value, _TEXT_TYPES) or not number_like(value):
+        return None
 
     try:
-        dimension = int(value)
-        if dimension <= 0:
-            return False
+        integer = int(value)
+        return integer if integer > 0 and value == integer else None
+    except (TypeError, ValueError, OverflowError):
+        return None
 
-        # Successful conversion validates integer text without comparing it to an int
-        if is_text:
-            return True
 
-        # Reject values truncated by int like 1.5
-        return bool(value == dimension)
-    except TypeError, ValueError, OverflowError:
-        return False
+def positive_integer_value(value):
+    """Return whether a number is a positive whole value."""
+    return positive_integer(value) is not None
