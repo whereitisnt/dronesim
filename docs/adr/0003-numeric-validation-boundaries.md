@@ -48,8 +48,9 @@ each validate their dimensions through
 called without the CLI. It returns `(width, height)` or raises `ValueError`.
 
 **Keep additional constraints with the consumer that needs them.** A limit
-on viewport pixels should not restrict world cell counts. Compose small
-checks that stop at the first failure. Prefer inheritance when types share
+on viewport pixels should not restrict world cell counts. Compose small,
+reusable checks. Prefer short-circuit evaluation where it avoids unnecessary
+work without compromising readability. Prefer inheritance when types share
 substantial behavior and one can substitute for the other. Sharing a
 dimension check alone does not make the world and view interchangeable.
 
