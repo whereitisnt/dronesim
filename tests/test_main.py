@@ -1,3 +1,4 @@
+import argparse
 import contextlib
 import io
 import unittest
@@ -13,6 +14,7 @@ from dronesim.main import (
     cell_rect,
     draw_grid,
     parse_args,
+    positive_integer_argument,
 )
 from dronesim.utils import finite_number_value, number_like, positive_integer_value
 from dronesim.view import ViewTransform
@@ -96,6 +98,36 @@ class PositiveIntegerCheckTests(unittest.TestCase):
                 self.assertIs(positive_integer_value(value), False)
 
 
+class PositiveIntegerArgumentTests(unittest.TestCase):
+    def test_parses_integer_text_once(self):
+        class CountingText(str):
+            calls = 0
+
+            def __int__(self):
+                self.calls += 1
+                return int(str(self))
+
+        value = CountingText(" +3 ")
+        self.assertEqual(positive_integer_argument(value), 3)
+        self.assertEqual(value.calls, 1)
+
+    def test_returns_integers_for_text_and_whole_numbers(self):
+        valid = (" +3 ", b"3", bytearray(b"3"), 3, 3.0, Decimal(3), Fraction(6, 2))
+        for value in valid:
+            with self.subTest(value=value):
+                result = positive_integer_argument(value)
+                self.assertIs(type(result), int)
+                self.assertEqual(result, 3)
+
+    def test_rejects_invalid_text_booleans_and_fractions(self):
+        for value in ("3.0", "0", "-1", b"bad", bytearray(), True, False, 1.5):
+            with (
+                self.subTest(value=value),
+                self.assertRaises(argparse.ArgumentTypeError),
+            ):
+                positive_integer_argument(value)
+
+
 class WorldDimensionTests(unittest.TestCase):
     def test_cli_defaults_to_ten_by_ten(self):
         args = parse_args([])
@@ -115,6 +147,31 @@ class WorldDimensionTests(unittest.TestCase):
         args = parse_args(["--width", "13"])
 
         self.assertEqual((args.width, args.height), (13, 10))
+
+    def test_cli_supplies_integer_dimensions_to_world_and_view(self):
+        args = parse_args(
+            [
+                "--width= +13 ",
+                "--height=7",
+                "--cell-side=24",
+                "--viewport-width=800",
+                "--viewport-height=120",
+            ]
+        )
+        for value in vars(args).values():
+            self.assertIs(type(value), int)
+
+        world = World(height=args.height, width=args.width)
+        view = ViewTransform(
+            world.width,
+            world.height,
+            args.viewport_width,
+            args.viewport_height,
+            scale=args.cell_side,
+        )
+        self.assertEqual(view.world_size, (13, 7))
+        self.assertEqual(view.viewport_size, (800, 120))
+        self.assertEqual(view.scale, 24)
 
     def test_viewport_options_do_not_change_world_dimensions_or_scale(self):
         args = parse_args(["--viewport-width", "800", "--viewport-height", "120"])

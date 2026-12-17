@@ -46,10 +46,19 @@ def cell_rect(x, y, view):
 
 
 def positive_integer_argument(value):
-    if not positive_integer_value(value):
-        raise argparse.ArgumentTypeError("Must be a positive integer")
+    """Parse integer text without truncating numeric inputs from direct callers."""
+    message = "Must be a positive integer"
+    if isinstance(value, (str, bytes, bytearray)):
+        try:
+            number = int(value)
+        except (TypeError, ValueError, OverflowError) as error:
+            raise argparse.ArgumentTypeError(message) from error
+        if number > 0:
+            return number
+    elif positive_integer_value(value):
+        return int(value)
 
-    return int(value)
+    raise argparse.ArgumentTypeError(message)
 
 
 def parse_args(argv=None):
